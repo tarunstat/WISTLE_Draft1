@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>WHISTLE: Assembly Line Auto Optimization Engine</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        :root { --lg-red: #a50034; --lg-dark: #212121; --white: #ffffff; --bg: #f4f7f9; --border: #e0e0e0; }
+        body { font-family: -apple-system, sans-serif; background-color: var(--bg); color: var(--lg-dark); margin: 0; padding: 0; }
+        
+        /* Tabs */
+        .tabs-nav { background: var(--lg-dark); padding: 0 40px; display: flex; }
+        .tab-btn { background: transparent; color: #aaa; border: none; padding: 15px 25px; cursor: pointer; font-weight: 600; text-transform: uppercase; border-bottom: 3px solid transparent; }
+        .tab-btn.active { color: var(--white); border-bottom-color: var(--lg-red); background: rgba(255,255,255,0.05); }
+
+        .container { max-width: 1400px; margin: 20px auto; background: var(--white); padding: 30px; border-radius: 12px; box-shadow: 0 10px 40px rgba(0,0,0,0.06); }
+        header { display: flex; align-items: center; justify-content: space-between; border-bottom: 3px solid var(--lg-red); padding-bottom: 15px; margin-bottom: 25px; }
+        .lg-circle { width: 45px; height: 45px; background: var(--lg-red); color: white; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: bold; font-size: 18px; }
+        
+        .tab-content { display: none; }
+        .tab-content.active { display: block; }
+
+        /* KPI Cards */
+        .stats-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 15px; margin-bottom: 25px; }
+        .stat-card { background: #fff; border: 1px solid #eee; padding: 15px; border-radius: 8px; text-align: center; border-top: 3px solid var(--lg-red); box-shadow: 0 2px 5px rgba(0,0,0,0.02); }
+        .stat-card h5 { margin: 0; font-size: 10px; color: #777; text-transform: uppercase; }
+        .stat-card div { font-size: 20px; font-weight: bold; margin-top: 8px; }
+
+        /* Benchmark Box Page 1 */
+        .benchmark-box { background: var(--lg-dark); color: white; padding: 20px; border-radius: 8px; margin-bottom: 25px; display: none; grid-template-columns: 1fr 1fr; gap: 20px; }
+        .bench-item label { display: block; font-size: 11px; opacity: 0.7; text-transform: uppercase; }
+        .bench-item span { font-size: 18px; font-weight: bold; color: #ffca28; }
+
+        /* Page 2 Filters */
+        .sim-controls { background: #f8f9fa; padding: 15px; border-radius: 8px; margin-bottom: 20px; display: flex; flex-wrap: wrap; gap: 20px; align-items: center; border: 1px solid #eee; }
+        .sim-ctrl { display: flex; flex-direction: column; gap: 4px; }
+        .sim-ctrl label { font-size: 11px; font-weight: bold; color: #666; }
+        select, .takt-input { padding: 8px; border: 1px solid #ccc; border-radius: 4px; font-weight: bold; }
+        .takt-input { border: 2px solid var(--lg-red); width: 100px; text-align: center; }
+
+        /* Stage Cards Layout */
+        .stage-flow { display: flex; gap: 15px; overflow-x: auto; padding-bottom: 20px; margin-top: 20px; }
+        .stage-card { min-width: 260px; background: #fff; border: 1px solid #e0e0e0; border-radius: 8px; display: flex; flex-direction: column; }
+        .stage-card-head { background: #f1f3f5; padding: 10px; border-radius: 8px 8px 0 0; font-weight: bold; font-size: 13px; border-bottom: 1px solid #ddd; }
+        .micro-list { padding: 10px; min-height: 120px; flex-grow: 1; }
+        .micro-item { background: #fdfdfd; border: 1px solid #eee; padding: 8px; margin-bottom: 8px; border-radius: 4px; font-size: 11px; display: flex; justify-content: space-between; align-items: center; box-shadow: 0 1px 2px rgba(0,0,0,0.03); }
+        .shuffle-btn { padding: 2px 6px; font-size: 10px; cursor: pointer; border: 1px solid #ddd; border-radius: 3px; background: #fff; }
+        .shuffle-btn:hover { background: var(--lg-red); color: white; }
+        .stage-foot { padding: 10px; border-top: 1px solid #eee; font-size: 12px; background: #fafafa; }
+
+        /* Tables */
+        .table-wrap { overflow-x: auto; margin-top: 20px; border-radius: 8px; border: 1px solid #eee; }
+        table { width: 100%; border-collapse: collapse; font-size: 12px; text-align: center; }
+        th { background: #333; color: white; padding: 10px; }
+        td { padding: 8px; border: 1px solid #f0f0f0; }
+        .over-takt { color: #d9534f; font-weight: bold; }
+        .under-takt { color: #28a745; font-weight: bold; }
+    </style>
+</head>
+<body>
+
+<nav class="tabs-nav">
+    <button class="tab-btn active" onclick="switchTab('analytics')">1. Processing & Analytics</button>
+    <button class="tab-btn" onclick="switchTab('simulator')">2. Balancer & Simulator</button>
+</nav>
+
+<div class="container">
+    <header>
+        <div style="display:flex; align-items:center; gap:15px;"><div class="lg-circle">LG</div><h1>WHISTLE</h1></div>
+        <div style="font-size:12px; font-weight:600; opacity:0.6;">Assembly Line Auto Optimization Engine</div>
+    </header>
+
+    <div id="analytics" class="tab-content active">
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:20px; margin-bottom:20px;">
+            <div onclick="document.getElementById('fileAssembly').click()" style="border:2px dashed #ccc; padding:25px; text-align:center; border-radius:8px; cursor:pointer; background:#fafafa;">
+                <input type="file" id="fileAssembly" accept=".csv" style="display:none">
+                <strong>Upload Assembly Data</strong>
+                <div id="statusAssembly" style="font-size:11px; margin-top:5px;">Process MP & Takt</div>
+            </div>
+            <div onclick="document.getElementById('fileMaster').click()" style="border:2px dashed #ccc; padding:25px; text-align:center; border-radius:8px; cursor:pointer; background:#fafafa;">
+                <input type="file" id="fileMaster" accept=".csv" style="display:none">
+                <strong>Upload GERP Master Data</strong>
+                <div id="statusMaster" style="font-size:11px; margin-top:5px;">Standard ST values</div>
+            </div>
+        </div>
+
+        <div class="stats-grid" id="anaDashboard" style="display:none;">
+            <div class="stat-card"><h5>Stages</h5><div id="anaStages">0</div></div>
+            <div class="stat-card"><h5>Models</h5><div id="anaModels">0</div></div>
+            <div class="stat-card"><h5>Verified MP</h5><div id="anaMP">0</div></div>
+            <div class="stat-card"><h5>Standard Takt</h5><div id="anaStd">0.0000</div></div>
+            <div class="stat-card"><h5>Efficiency %</h5><div id="anaEff" style="color:var(--lg-red)">0%</div></div>
+        </div>
+
+        <div class="benchmark-box" id="anaBenchmarks">
+            <div class="bench-item"><label>Avg GERP Takt (Sec)</label><span id="anaGerpSec">0.00</span></div>
+            <div class="bench-item"><label>Avg Actual Takt (Sec)</label><span id="anaActSec" style="color:#00bcd4">0.00</span></div>
+        </div>
+
+        <div class="table-wrap" id="anaTableWrap" style="display:none;">
+            <table id="anaTable">
+                <thead>
+                    <tr><th>Model/Tool</th><th>GERP ST</th><th>MP</th><th>Actual (Sec)</th><th>Actual (Min)</th><th>ST Based (Sec)</th><th>ST Based (Min)</th></tr>
+                </thead>
+                <tbody id="anaBody"></tbody>
+            </table>
+        </div>
+    </div>
+
+    <div id="simulator" class="tab-content">
+        <div class="stats-grid">
+            <div class="stat-card"><h5>Sim Stages</h5><div id="simStages">0</div></div>
+            <div class="stat-card"><h5>Proposed MP</h5><div id="simMP">0</div></div>
+            <div class="stat-card"><h5>Max Takt</h5><div id="simMax" style="color:var(--lg-red)">0.000</div></div>
+            <div class="stat-card"><h5>Balancing Loss</h5><div id="simLoss">0%</div></div>
+            <div class="stat-card"><h5>Sim Efficiency</h5><div id="simEff" style="color:#28a745">0%</div></div>
+        </div>
+
+        <div class="sim-controls">
+            <div class="sim-ctrl"><label>Tool Filter</label><select id="toolFilter" onchange="initSimulator()"><option value="ALL">All Tools</option></select></div>
+            <div class="sim-ctrl"><label>Model Filter</label><select id="modelFilter" onchange="initSimulator()"><option value="ALL">All Models</option></select></div>
+            <div class="sim-ctrl"><label>Target Takt (Min)</label><input type="number" step="0.001" id="targetTakt" class="takt-input" oninput="runSimulation()"></div>
+        </div>
+
+        <div style="height:300px; margin-bottom:25px;"><canvas id="simChart"></canvas></div>
+
+        <div class="stage-flow" id="stageCards">
+            </div>
+    </div>
+</div>
+
+<script>
+    let globalAssemblyRows = [], globalMasterLookup = {}, globalStdMin = 0, globalModelKeys = [], globalToolKeys = [];
+    let simStageMap = [], simChartInstance = null;
+
+    function switchTab(id) {
+        document.querySelectorAll('.tab-content, .tab-btn').forEach(el => el.classList.remove('active'));
+        document.getElementById(id).classList.add('active');
+        document.querySelector(`[onclick="switchTab('${id}')"]`).classList.add('active');
+        if(id === 'simulator') initSimulator();
+    }
+
+    // --- PAGE 1: v19 ENGINE RESTORED ---
+    document.getElementById('fileAssembly').addEventListener('change', e => {
+        const reader = new FileReader();
+        reader.onload = ev => { 
+            globalAssemblyRows = parseCSV(ev.target.result); 
+            document.getElementById('statusAssembly').innerText = e.target.files[0].name;
+            if(Object.keys(globalMasterLookup).length > 0) processFullEngine();
+        };
+        reader.readAsText(e.target.files[0]);
+    });
+
+    document.getElementById('fileMaster').addEventListener('change', e => {
+        const reader = new FileReader();
+        reader.onload = ev => {
+            const rows = parseCSV(ev.target.result);
+            const h = rows[0].map(x => x.toLowerCase());
+            const mIdx = h.findIndex(x => x.includes('model')), stIdx = h.findIndex(x => x.includes('st') || x.includes('takt'));
+            rows.slice(1).forEach(r => { if(r[mIdx]) globalMasterLookup[r[mIdx].trim()] = parseFloat(r[stIdx]) || 0; });
+            document.getElementById('statusMaster').innerText = e.target.files[0].name;
+            if(globalAssemblyRows.length > 0) processFullEngine();
+        };
+        reader.readAsText(e.target.files[0]);
+    });
+
+    function parseCSV(t) {
+        const rows = []; let row = [], cell = "", q = false;
+        for (let i = 0; i < t.length; i++) {
+            let c = t[i]; if (c === '"') q = !q; else if (c === ',' && !q) { row.push(cell.trim()); cell = ""; }
+            else if ((c === '\n' || c === '\r') && !q) { if (c === '\r' && t[i+1] === '\n') i++; row.push(cell.trim()); if (row.length > 1) rows.push(row); row = []; cell = ""; }
+            else cell += c;
+        }
+        if (row.length > 0) { row.push(cell.trim()); rows.push(row); }
+        return rows;
+    }
+
+    function processFullEngine() {
+        const rows = globalAssemblyRows;
+        const mpMap = {}, ttMap = {}; let curT = "", curM = "";
+        globalModelKeys = []; globalToolKeys = [];
+        
+        for (let i = 4; i < 14; i++) {
+            if (rows[0][i]) curT = rows[0][i]; if (rows[1][i]) curM = rows[1][i].trim();
+            let label = rows[2][i].toLowerCase();
+            if (label.includes("man_power")) mpMap[curM] = { idx: i, tool: curT };
+            if (label.includes("takt time")) ttMap[curM] = i;
+            if (curM && !globalModelKeys.includes(curM)) globalModelKeys.push(curM);
+            if (curT && !globalToolKeys.includes(curT)) globalToolKeys.push(curT);
+        }
+
+        // Fill Filters on Page 2
+        const tf = document.getElementById('toolFilter'); tf.innerHTML = '<option value="ALL">All Tools</option>';
+        globalToolKeys.forEach(t => tf.innerHTML += `<option value="${t}">${t}</option>`);
+        const mf = document.getElementById('modelFilter'); mf.innerHTML = '<option value="ALL">All Models</option>';
+        globalModelKeys.forEach(m => mf.innerHTML += `<option value="${m}">${m}</option>`);
+
+        const seen = new Set(), uniqueStages = new Set(), modelRollup = {};
+        globalModelKeys.forEach(m => modelRollup[m] = { tool: mpMap[m].tool, mp: 0, tt: 0 });
+        let fill = { n: "", c: "" }, grandTT = 0, grandMP = 0;
+
+        for (let i = 3; i < rows.length; i++) {
+            const fingerprint = rows[i].join('|');
+            if (seen.has(fingerprint)) continue; seen.add(fingerprint);
+            const r = rows[i]; if (r[0]) { fill.n = r[0]; uniqueStages.add(r[0]); }
+            globalModelKeys.forEach(m => {
+                let mVal = parseFloat(r[mpMap[m].idx]) || 0;
+                let tVal = parseFloat(r[ttMap[m]]) || 0;
+                modelRollup[m].mp += mVal; modelRollup[m].tt += tVal;
+                grandMP += mVal; grandTT += tVal;
+            });
+        }
+
+        // Render Page 1
+        const tbody = document.getElementById('anaBody'); tbody.innerHTML = "";
+        let stSecs = [];
+        globalModelKeys.forEach(m => {
+            const r = modelRollup[m], gerp = globalMasterLookup[m] || 0;
+            let actSec = r.mp > 0 ? (r.tt*60/r.mp) : 0, stSec = r.mp > 0 ? (gerp*60/r.mp) : 0;
+            stSecs.push(stSec);
+            tbody.innerHTML += `<tr><td>${r.tool} (${m})</td><td>${gerp.toFixed(4)}</td><td>${r.mp}</td>
+                <td class="${actSec > stSec ? 'over-takt' : 'under-takt'}">${actSec.toFixed(2)}</td>
+                <td>${(actSec/60).toFixed(4)}</td><td>${stSec.toFixed(2)}</td><td>${(stSec/60).toFixed(4)}</td></tr>`;
+        });
+
+        globalStdMin = (stSecs.reduce((a,b)=>a+b,0)/5)/60;
+        document.getElementById('anaStages').innerText = uniqueStages.size;
+        document.getElementById('anaMP').innerText = grandMP;
+        document.getElementById('anaStd').innerText = globalStdMin.toFixed(4);
+        document.getElementById('anaEff').innerText = (grandTT > 0 ? (globalStdMin/(grandTT/grandMP)*100).toFixed(2) : 0) + "%";
+        document.getElementById('anaGerpSec').innerText = (globalStdMin*60).toFixed(2);
+        document.getElementById('anaActSec').innerText = ((grandTT/grandMP)*60).toFixed(2);
+        
+        document.getElementById('anaDashboard').style.display = 'grid';
+        document.getElementById('anaBenchmarks').style.display = 'grid';
+        document.getElementById('anaTableWrap').style.display = 'block';
+        document.getElementById('targetTakt').value = globalStdMin.toFixed(4);
+    }
+
+    // --- PAGE 2: BALANCER ---
+    function initSimulator() {
+        if(globalAssemblyRows.length === 0) return;
+        const toolF = document.getElementById('toolFilter').value;
+        const modelF = document.getElementById('modelFilter').value;
+        
+        simStageMap = [];
+        let curStage = null, fill = { n: "", c: "" }, seen = new Set();
+        
+        // Build Data based on Filters
+        for (let i = 3; i < globalAssemblyRows.length; i++) {
+            const r = globalAssemblyRows[i]; const finger = r.join('|');
+            if (seen.has(finger)) continue; seen.add(finger);
+            if (r[0]) {
+                if (curStage) simStageMap.push(curStage);
+                curStage = { id: r[0], name: r[1], mp: 0, micros: [] };
+            }
+            
+            let wc = 0, mpVal = 0;
+            globalModelKeys.forEach((m, idx) => {
+                const mpCol = 4 + (idx * 2);
+                const ttCol = 5 + (idx * 2);
+                const toolName = globalAssemblyRows[0][mpCol];
+                if((toolF === 'ALL' || toolF === toolName) && (modelF === 'ALL' || modelF === m)) {
+                    wc += parseFloat(r[ttCol]) || 0;
+                    mpVal += parseFloat(r[mpCol]) || 0;
+                }
+            });
+            if (r[0]) curStage.mp = mpVal;
+            curStage.micros.push({ name: r[3] || "Task", wc: wc });
+        }
+        if (curStage) simStageMap.push(curStage);
+        runSimulation();
+    }
+
+    function runSimulation() {
+        const target = parseFloat(document.getElementById('targetTakt').value);
+        const container = document.getElementById('stageCards');
+        container.innerHTML = "";
+        
+        let labels = [], values = [], totalMP = 0, sumWC = 0, maxT = 0;
+
+        simStageMap.forEach((s, sIdx) => {
+            const swc = s.micros.reduce((a, b) => a + b.wc, 0);
+            const takt = s.mp > 0 ? (swc / s.mp) : 0;
+            sumWC += swc; totalMP += s.mp;
+            if(takt > maxT) maxT = takt;
+            labels.push(s.id); values.push(takt);
+
+            const card = document.createElement('div');
+            card.className = "stage-card";
+            card.innerHTML = `
+                <div class="stage-card-head">Stage ${s.id}</div>
+                <div class="micro-list">
+                    ${s.micros.map((m, mIdx) => `
+                        <div class="micro-item">
+                            <div>${m.name} <br><small>${m.wc.toFixed(4)} Min</small></div>
+                            <div class="shuffle-btns">
+                                <button class="shuffle-btn" onclick="shuffle(${sIdx}, ${mIdx}, -1)">←</button>
+                                <button class="shuffle-btn" onclick="shuffle(${sIdx}, ${mIdx}, 1)">→</button>
+                            </div>
+                        </div>
+                    `).join('')}
+                </div>
+                <div class="stage-foot">
+                    MP: <input type="number" value="${s.mp}" style="width:40px" onchange="updateSimMP(${sIdx}, this.value)">
+                    <div style="margin-top:5px;">Takt: <span class="${takt > globalStdMin ? 'over-takt' : 'under-takt'}">${takt.toFixed(4)}</span></div>
+                </div>
+            `;
+            container.appendChild(card);
+        });
+
+        document.getElementById('simStages').innerText = simStageMap.length;
+        document.getElementById('simMP').innerText = totalMP;
+        document.getElementById('simMax').innerText = maxT.toFixed(4);
+        const eff = sumWC / (simStageMap.length * maxT) * 100;
+        document.getElementById('simEff').innerText = (isNaN(eff) ? 0 : eff).toFixed(2) + "%";
+        document.getElementById('simLoss').innerText = (isNaN(eff) ? 0 : 100 - eff).toFixed(2) + "%";
+
+        renderSimChart(labels, values, target);
+    }
+
+    function shuffle(sIdx, mIdx, dir) {
+        const targetIdx = sIdx + dir;
+        if(targetIdx < 0 || targetIdx >= simStageMap.length) return;
+        const [task] = simStageMap[sIdx].micros.splice(mIdx, 1);
+        simStageMap[targetIdx].micros.push(task);
+        runSimulation();
+    }
+
+    function updateSimMP(idx, val) { simStageMap[idx].mp = parseInt(val) || 0; runSimulation(); }
+
+    function renderSimChart(labels, data, target) {
+        const ctx = document.getElementById('simChart').getContext('2d');
+        if(simChartInstance) simChartInstance.destroy();
+        simChartInstance = new Chart(ctx, {
+            type: 'bar',
+            data: { labels, datasets: [{ label: 'Resulting Takt', data, backgroundColor: data.map(v => v > globalStdMin ? '#a50034' : '#28a745') }] },
+            options: {
+                responsive: true, maintainAspectRatio: false,
+                plugins: {
+                    annotation: {
+                        annotations: {
+                            targetLine: { type: 'line', yMin: target, yMax: target, borderColor: 'black', borderWidth: 2 },
+                            stdLine: { type: 'line', yMin: globalStdMin, yMax: globalStdMin, borderColor: 'blue', borderDash: [5,5], borderWidth: 2 }
+                        }
+                    }
+                }
+            }
+        });
+    }
+</script>
+</body>
+</html>
