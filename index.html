@@ -142,28 +142,43 @@
     }
 
     // --- PAGE 1: v19 ENGINE RESTORED ---
-    document.getElementById('fileAssembly').addEventListener('change', e => {
-        const reader = new FileReader();
-        reader.onload = ev => { 
-            globalAssemblyRows = parseCSV(ev.target.result); 
-            document.getElementById('statusAssembly').innerText = e.target.files[0].name;
-            if(Object.keys(globalMasterLookup).length > 0) processFullEngine();
-        };
-        reader.readAsText(e.target.files[0]);
-    });
+    // INSERT THESE LINES INSTEAD:
+    window.addEventListener('DOMContentLoaded', loadGitHubData);
 
-    document.getElementById('fileMaster').addEventListener('change', e => {
-        const reader = new FileReader();
-        reader.onload = ev => {
-            const rows = parseCSV(ev.target.result);
-            const h = rows[0].map(x => x.toLowerCase());
+    async function loadGitHubData() {
+        const assemblyUrl = "https://raw.githubusercontent.com/tarunstat/WISTLE_Draft1/main/Actual%20Takt%20Time%20Data.csv";
+        const masterUrl = "https://raw.githubusercontent.com/tarunstat/WISTLE_Draft1/main/GERP%20Takt%20Time%20Master%20Data.csv";
+
+        try {
+            document.getElementById('statusAssembly').innerText = "Connecting to GitHub...";
+            document.getElementById('statusMaster').innerText = "Connecting to GitHub...";
+
+            const [assemblyRes, masterRes] = await Promise.all([
+                fetch(assemblyUrl),
+                fetch(masterUrl)
+            ]);
+
+            const assemblyText = await assemblyRes.text();
+            const masterText = await masterRes.text();
+
+            // Process Master Data
+            const mRows = parseCSV(masterText);
+            const h = mRows[0].map(x => x.toLowerCase());
             const mIdx = h.findIndex(x => x.includes('model')), stIdx = h.findIndex(x => x.includes('st') || x.includes('takt'));
-            rows.slice(1).forEach(r => { if(r[mIdx]) globalMasterLookup[r[mIdx].trim()] = parseFloat(r[stIdx]) || 0; });
-            document.getElementById('statusMaster').innerText = e.target.files[0].name;
-            if(globalAssemblyRows.length > 0) processFullEngine();
-        };
-        reader.readAsText(e.target.files[0]);
-    });
+            mRows.slice(1).forEach(r => { if(r[mIdx]) globalMasterLookup[r[mIdx].trim()] = parseFloat(r[stIdx]) || 0; });
+            document.getElementById('statusMaster').innerText = "Master Data Synced";
+
+            // Process Assembly Data
+            globalAssemblyRows = parseCSV(assemblyText);
+            document.getElementById('statusAssembly').innerText = "Assembly Data Synced";
+
+            processFullEngine();
+            
+        } catch (err) {
+            console.error("Load Error:", err);
+            document.getElementById('statusAssembly').innerText = "Sync Failed - Check Console";
+        }
+    }
 
     function parseCSV(t) {
         const rows = []; let row = [], cell = "", q = false;
